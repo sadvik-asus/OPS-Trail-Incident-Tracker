@@ -31,7 +31,7 @@ incidentSchema.statics.validateTransition = function (currentStatus, newStatus, 
   const allowedTargets = ALLOWED_TRANSITIONS[currentStatus];
   if (!allowedTargets || !allowedTargets.includes(newStatus)) {
     const error = new Error(`Invalid status move from ${currentStatus} to ${newStatus}`);
-    error.status = 400;
+    error.status = 409;
     throw error;
   }
   if (newStatus === 'Resolved' && (!fixNote || !fixNote.trim())) {
