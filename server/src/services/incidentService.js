@@ -1,132 +1,146 @@
 import mongoose from 'mongoose';
-import { validateCreateIncident } from '../validators/incidentValidator.js';
+import Incident from '../models/Incident.js';
 
-const Incident = require('../models/Incident').default;
+function httpError(status, message) {
+  const error = new Error(message);
+  error.status = status;
+  return error;
+}
+
+async function findIncident(id) {
+  if (!mongoose.isValidObjectId(id)) {
+    throw httpError(400, 'Invalid incident id');
+  }
+
+  const incident = await Incident.findById(id);
+  if (!incident) {
+    throw httpError(404, 'Incident not found');
+  }
+  return incident;
+}
+
+export async function createIncident(data) {
+  return Incident.create(data);
+}
+
+export async function listIncidents({
+  search,
+  status,
+  severity,
+  page = 1,
+  limit = 10,
+} = {}) {
+  const query = {};
+
+  if (search) {
+    const searchRegex = new RegExp(search, 'i');
+    query.$or = [{ title: searchRegex }, { service: searchRegex }];
+  }
+  if (status) query.status = status;
+  if (severity) query.severity = severity;
+
+  const safePage = Math.max(1, Number.parseInt(page, 10) || 1);
+  const safeLimit = Math.max(1, Number.parseInt(limit, 10) || 10);
+  const [incidents, total] = await Promise.all([
+    Incident.find(query)
+      .sort({ createdAt: -1 })
+      .skip((safePage - 1) * safeLimit)
+      .limit(safeLimit),
+    Incident.countDocuments(query),
+  ]);
+
+  return {
+    incidents,
+    pagination: {
+      page: safePage,
+      limit: safeLimit,
+      total,
+      pages: Math.ceil(total / safeLimit),
+    },
+  };
+}
+
+export async function getIncidentById(id) {
+  return findIncident(id);
+}
+
+export async function updateIncident(id, data) {
+  if (Object.prototype.hasOwnProperty.call(data, 'resolvedAt')) {
+    throw httpError(400, 'Cannot set resolvedAt directly');
+  }
+  if (Object.prototype.hasOwnProperty.call(data, 'timeline')) {
+    throw httpError(400, 'Cannot set timeline directly');
+  }
+
+  const incident = await findIncident(id);
+  if (Object.prototype.hasOwnProperty.call(data, 'status') && data.status !== incident.status) {
+    Incident.validateTransition(incident.status, data.status, data.fixNote);
+  }
+
+  for (const field of ['title', 'service', 'severity', 'description', 'status', 'fixNote']) {
+    if (Object.prototype.hasOwnProperty.call(data, field)) {
+      incident[field] = data[field];
+    }
+  }
+
+  await incident.save();
+  return incident;
+}
+
+export async function deleteIncident(id) {
+  const incident = await findIncident(id);
+  await incident.deleteOne();
+  return incident;
+}
+
+export async function addTimelineNote(id, note, at) {
+  const incident = await findIncident(id);
+  incident.timeline.push({ note, at: at || new Date() });
+  await incident.save();
+  return incident;
+}
+
+export async function computeStats() {
+  const incidents = await Incident.find({});
+  const bySeverity = { Low: 0, Medium: 0, High: 0, Critical: 0 };
+  const resolutionTimes = [];
+
+  for (const incident of incidents) {
+    if (incident.status !== 'Resolved') {
+      bySeverity[incident.severity] = (bySeverity[incident.severity] || 0) + 1;
+    }
+
+    if (incident.status === 'Resolved' && incident.resolvedAt) {
+      resolutionTimes.push(
+        Math.max(0, incident.resolvedAt.getTime() - incident.createdAt.getTime())
+      );
+    }
+  }
+
+  const avgResolutionTime = resolutionTimes.length
+    ? Math.round(
+        resolutionTimes.reduce((total, duration) => total + duration, 0)
+          / resolutionTimes.length
+          / 1000
+      )
+    : 0;
+
+  return {
+    bySeverity,
+    avgResolutionTime,
+    totalResolved: resolutionTimes.length,
+    totalCreated: incidents.length,
+  };
+}
 
 export const incidentService = {
-  async create(data) {
-    return await Incident.create(data);
-  },
-
-  async getIncidents({ search, statusFilter, severityFilter, page = 1, limit = 10 }) {
-    let query = {};
-    if (search) {
-      query.title = ${search} || '';
-      query.service = ${search} || '';
-    }
-    if (statusFilter) {
-      query.status = statusFilter;
-    }
-    if (severityFilter) {
-      query.severity = severityFilter;
-    }
-    const incidents = await Incident.find(query).sort({ createdAt: -1 }).limit(limit).skip((page - 1) * limit);
-    return incidents;
-  },
-
-  async getIncidentById(id) {
-    return await Incident.findByIdAndUpdate(id, {}, { new: true });
-  },
-
-  async updateIncident(id, data) {
-    // Enforce transition rules via model validation + service-level guard.
-    const allowedTransitions = [
-      { from: 'Open',   to: 'Investigating' },
-      { from: 'Investigating', to: 'Resolved' },
-      { from: 'Resolved',  to: 'Investigating' },
-    ];
-    const currentStatus = await this._getCurrentStatus(id); // implemented below
-    const nextAllowedFrom = allowedTransitions.find(t => t.from === currentStatus)?.to ?? null;
-    if (!nextAllowedFrom) {
-      throw new Error(`Invalid status move from ${currentStatus} to ${data.status}`);
-    }
-    if (data.fixNote && !data.fixNote.trim()) {
-      throw new Error('Resolving requires a fix note');
-    }
-    if (data.resolvedAt) {
-      throw new Error('Cannot set resolvedAt directly; it is derived from resolution time.');
-    }
-    if (Array.isArray(data.timeline)) {
-      throw new Error('Cannot set timeline directly; addTimelineNote creates entries.');
-    }
-    // Apply updates
-    Object.assign(await Incident.findById(id), data);
-    await Incident.save();
-    // Log timeline entry on status change
-    await this._logTimelineChange(id, data.status, data.timeline);
-    return await Incident.findByIdAndUpdate(id, { $set: data }, { new: true });
-  },
-
-  async deleteIncident(id) {
-    await Incident.delete(id);
-    return { success: true };
-  },
-
-  async addTimelineNote(id, note, at) {
-    const existing = await Incident.findByIdAndUpdate(id, { $addToSet: { notes: note } }, { new: true });
-    if (!existing) throw new Error('Incident not found');
-    existing.timeline.push({ note, at });
-    await existing.save();
-    return existing;
-  },
-
-  async computeStats() {
-    const openBySeverity = [];
-    const resolvedTimes = [];
-    const totalResolved = 0;
-    const totalCreated = 0;
-    const stats = {
-      bySeverity: {},
-      avgResolutionTime: 0,
-      totalResolved: 0,
-      totalCreated: 0,
-    };
-
-    const incidents = await Incident.find({ status: { $in: ['Open', 'Investigating', 'Resolved'] } })
-      .select({ title: 1, service: 1, severity: 1, description: 1, status: 1, fixNote: 1, timeline: 1, resolvedAt: 1, createdAt: 1, updatedAt: 1 });
-
-    for (const inc of incidents) {
-      totalCreated += 1;
-      if (inc.status === 'Resolved') {
-        totalResolved += 1;
-        const resolvedAt = new Date(inc.resolvedAt).getTime();
-        const createdAt = new Date(inc.createdAt).getTime();
-        const diffMs = Math.round((resolvedAt - createdAt) / 1000 * 1000); // ms
-        resolvedTimes.push(diffMs);
-      }
-      // Count by severity among non-Resolved
-      if (inc.status !== 'Resolved') {
-        stats.bySeverity[inc.severity] = (stats.bySeverity[inc.severity] || 0) + 1;
-      }
-    }
-
-    stats.bySeverity = {
-      Open: stats.bySeverity.Open || 0,
-      Investigating: stats.bySeverity.Investigating || 0,
-      Resolved: stats.bySeverity.Resolved || 0,
-      Critical: stats.bySeverity.Critical || 0,
-      Medium: stats.bySeverity.Medium || 0,
-      Low: stats.bySeverity.Low || 0,
-    };
-    // Normalize keys to standard names
-    for (const [key, count] of Object.entries(stats.bySeverity)) {
-      stats.bySeverity[key.toLowerCase()] = count;
-    }
-    stats.totalResolved = totalResolved;
-    stats.totalCreated = totalCreated;
-    if (resolvedTimes.length > 0) {
-      stats.avgResolutionTime = Math.round((resolvedTimes.reduce((a, b) => a + b, 0) / resolvedTimes.length) / 1000);
-    }
-    return stats;
-  },
-
-  _getCurrentStatus(id) {
-    const incident = await Incident.findById(id);
-    return incident.status || 'Open';
-  },
-
-  _logTimelineChange(id, newStatus, timelineEntry) {
-    // Timeline already stored per note; here we ensure every status change has an entry.
-    // The pre-save hook adds an entry when status changes.
-  },
+  create: createIncident,
+  getAll: listIncidents,
+  getById: getIncidentById,
+  update: updateIncident,
+  delete: deleteIncident,
+  addTimelineNote,
+  computeStats,
 };
+
+export default incidentService;
