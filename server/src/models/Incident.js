@@ -30,10 +30,14 @@ const incidentSchema = new mongoose.Schema(
 incidentSchema.statics.validateTransition = function (currentStatus, newStatus, fixNote) {
   const allowedTargets = ALLOWED_TRANSITIONS[currentStatus];
   if (!allowedTargets || !allowedTargets.includes(newStatus)) {
-    throw new Error(`Invalid status move from ${currentStatus} to ${newStatus}`);
+    const error = new Error(`Invalid status move from ${currentStatus} to ${newStatus}`);
+    error.status = 400;
+    throw error;
   }
   if (newStatus === 'Resolved' && (!fixNote || !fixNote.trim())) {
-    throw new Error('Resolving requires a fix note');
+    const error = new Error('Resolving requires a fix note');
+    error.status = 400;
+    throw error;
   }
   return true;
 };
@@ -56,7 +60,7 @@ incidentSchema.pre('save', async function (next) {
         this.timeline = [{ note: 'Incident created', at: new Date() }];
       }
     } else {
-      const original = await this.model.findById(this._id);
+      const original = await this.constructor.findById(this._id);
       // Never allow clients to set resolvedAt directly; derive server-side.
       if (original && this.isModified('resolvedAt')) {
         this.resolvedAt = original.resolvedAt;
