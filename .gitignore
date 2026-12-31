@@ -1,0 +1,25 @@
+# Node.js
+node_modules/
+npm-debug.log
+.DS_Store
+.env
+
+dist/
+build/
+coverage/
+
+# React/Vite
+client/node_modules/
+client/dist/
+client/build/
+client/.env
+
+
+# Server
+server/node_modules/
+server/dist/
+server/build/
+
+# OS-specific
+.DS_Store
+Thumbs.db
