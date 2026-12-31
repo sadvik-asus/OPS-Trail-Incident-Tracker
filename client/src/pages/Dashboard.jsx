@@ -31,28 +31,48 @@ export default function Dashboard() {
 
       {statsError && <ErrorMessage>{statsError}</ErrorMessage>}
       {statsLoading ? <Loading label="Loading dashboard…" /> : stats && (
-        <section className="stats-grid" aria-label="Incident statistics">
-          <article className="stat-card">
-            <span className="stat-label">Active incidents</span>
-            <strong>{Object.values(stats.bySeverity || {}).reduce((sum, count) => sum + count, 0)}</strong>
-            <span className="stat-caption">Open or investigating</span>
-          </article>
-          <article className="stat-card">
-            <span className="stat-label">Total created</span>
-            <strong>{stats.totalCreated}</strong>
-            <span className="stat-caption">All recorded incidents</span>
-          </article>
-          <article className="stat-card">
-            <span className="stat-label">Resolved</span>
-            <strong>{stats.totalResolved}</strong>
-            <span className="stat-caption">Incidents resolved</span>
-          </article>
-          <article className="stat-card">
-            <span className="stat-label">Avg. resolution</span>
-            <strong>{durationLabel(stats.avgResolutionTime)}</strong>
-            <span className="stat-caption">For resolved incidents</span>
-          </article>
-        </section>
+        <>
+          <section className="stats-grid" aria-label="Incident statistics">
+            <article className="stat-card stat-card-active">
+              <span className="stat-label">Active incidents</span>
+              <strong>{Object.values(stats.bySeverity || {}).reduce((sum, count) => sum + count, 0)}</strong>
+              <span className="stat-caption">Open or investigating</span>
+            </article>
+            <article className="stat-card stat-card-created">
+              <span className="stat-label">Total created</span>
+              <strong>{stats.totalCreated}</strong>
+              <span className="stat-caption">All recorded incidents</span>
+            </article>
+            <article className="stat-card stat-card-resolved">
+              <span className="stat-label">Resolved</span>
+              <strong>{stats.totalResolved}</strong>
+              <span className="stat-caption">Incidents resolved</span>
+            </article>
+            <article className="stat-card stat-card-time">
+              <span className="stat-label">Avg. resolution</span>
+              <strong>{durationLabel(stats.avgResolutionTime)}</strong>
+              <span className="stat-caption">For resolved incidents</span>
+            </article>
+          </section>
+          <section className="severity-section" aria-labelledby="severity-heading">
+            <div className="section-heading">
+              <div>
+                <div className="eyebrow">Current workload</div>
+                <h2 id="severity-heading">Open by severity</h2>
+              </div>
+              <span className="section-note">Open and investigating</span>
+            </div>
+            <div className="severity-grid">
+              {['Low', 'Medium', 'High', 'Critical'].map((severity) => (
+                <article className={`severity-card severity-card-${severity.toLowerCase()}`} key={severity}>
+                  <span className={`severity-badge severity-${severity.toLowerCase()}`}>{severity}</span>
+                  <strong>{stats.bySeverity?.[severity] ?? 0}</strong>
+                  <span className="stat-caption">active incidents</span>
+                </article>
+              ))}
+            </div>
+          </section>
+        </>
       )}
 
       <section className="dashboard-section">
