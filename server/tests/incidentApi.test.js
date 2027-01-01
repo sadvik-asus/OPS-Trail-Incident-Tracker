@@ -1,0 +1,192 @@
+import mongoose from 'mongoose';
+import request from 'supertest';
+import app from '../src/app.js';
+import Incident from '../src/models/Incident.js';
+
+const incidentPayload = (overrides = {}) => ({
+  title: 'API latency',
+  service: 'Checkout',
+  severity: 'High',
+  description: 'Elevated latency during checkout.',
+  ...overrides,
+});
+
+describe('incident API', () => {
+  it('creates an incident with its initial timeline entry', async () => {
+    const response = await request(app)
+      .post('/api/incidents')
+      .send(incidentPayload())
+      .expect(201);
+
+    expect(response.body.success).toBe(true);
+    expect(response.body.data.status).toBe('Open');
+    expect(response.body.data.timeline).toHaveLength(1);
+    expect(response.body.data.timeline[0].note).toBe('Incident created');
+  });
+
+  it('rejects invalid creation input using the standard error shape', async () => {
+    const response = await request(app)
+      .post('/api/incidents')
+      .send(incidentPayload({ severity: 'Urgent' }))
+      .expect(400);
+
+    expect(response.body).toMatchObject({
+      success: false,
+      error: { code: 400 },
+    });
+  });
+
+  it('filters incidents and returns pagination metadata', async () => {
+    await request(app).post('/api/incidents').send(incidentPayload()).expect(201);
+    await request(app)
+      .post('/api/incidents')
+      .send(incidentPayload({
+        title: 'Database errors',
+        service: 'Storage',
+        severity: 'Critical',
+      }))
+      .expect(201);
+
+    const response = await request(app)
+      .get('/api/incidents')
+      .query({ search: 'checkout', severity: 'High', page: 1, limit: 1 })
+      .expect(200);
+
+    expect(response.body.data.incidents).toHaveLength(1);
+    expect(response.body.data.incidents[0].service).toBe('Checkout');
+    expect(response.body.data.pagination).toMatchObject({ page: 1, limit: 1, total: 1, pages: 1 });
+  });
+
+  it('enforces status transitions and requires a fix note to resolve', async () => {
+    const created = await request(app)
+      .post('/api/incidents')
+      .send(incidentPayload())
+      .expect(201);
+    const id = created.body.data._id;
+
+    await request(app)
+      .patch(`/api/incidents/${id}`)
+      .send({ status: 'Resolved', fixNote: 'Fixed the query' })
+      .expect(409);
+
+    await request(app)
+      .patch(`/api/incidents/${id}`)
+      .send({ status: 'Investigating' })
+      .expect(200);
+
+    await request(app)
+      .patch(`/api/incidents/${id}`)
+      .send({ status: 'Resolved' })
+      .expect(400);
+
+    const resolved = await request(app)
+      .patch(`/api/incidents/${id}`)
+      .send({ status: 'Resolved', fixNote: 'Added a database index' })
+      .expect(200);
+
+    expect(resolved.body.data.resolvedAt).toBeTruthy();
+    expect(resolved.body.data.timeline).toHaveLength(3);
+
+    const reopened = await request(app)
+      .patch(`/api/incidents/${id}`)
+      .send({ status: 'Investigating' })
+      .expect(200);
+    expect(reopened.body.data.resolvedAt).toBeUndefined();
+  });
+
+  it('gets, adds timeline notes to, and deletes an incident', async () => {
+    const created = await request(app)
+      .post('/api/incidents')
+      .send(incidentPayload())
+      .expect(201);
+    const id = created.body.data._id;
+
+    await request(app).get(`/api/incidents/${id}`).expect(200);
+
+    const noted = await request(app)
+      .post(`/api/incidents/${id}/timeline`)
+      .send({ note: 'On-call engineer acknowledged the incident.' })
+      .expect(200);
+    expect(noted.body.data.timeline).toHaveLength(2);
+
+    await request(app).delete(`/api/incidents/${id}`).expect(200);
+    await request(app).get(`/api/incidents/${id}`).expect(404);
+  });
+
+  it('rejects client attempts to set resolvedAt or timeline', async () => {
+    const created = await request(app)
+      .post('/api/incidents')
+      .send(incidentPayload())
+      .expect(201);
+    const id = created.body.data._id;
+
+    await request(app)
+      .post('/api/incidents')
+      .send(incidentPayload({ resolvedAt: new Date().toISOString() }))
+      .expect(400);
+    await request(app)
+      .post('/api/incidents')
+      .send(incidentPayload({ timeline: [{ note: 'Forged entry' }] }))
+      .expect(400);
+    await request(app)
+      .patch(`/api/incidents/${id}`)
+      .send({ resolvedAt: new Date().toISOString() })
+      .expect(400);
+    await request(app)
+      .patch(`/api/incidents/${id}`)
+      .send({ timeline: [{ note: 'Forged entry' }] })
+      .expect(400);
+
+    const unchanged = await request(app).get(`/api/incidents/${id}`).expect(200);
+    expect(unchanged.body.data.resolvedAt).toBeUndefined();
+    expect(unchanged.body.data.timeline).toHaveLength(1);
+  });
+
+  it('reports dashboard totals and open severity counts', async () => {
+    await request(app).post('/api/incidents').send(incidentPayload()).expect(201);
+    await request(app)
+      .post('/api/incidents')
+      .send(incidentPayload({ severity: 'Critical' }))
+      .expect(201);
+
+    const response = await request(app).get('/api/incidents/stats').expect(200);
+
+    expect(response.body.data).toMatchObject({
+      bySeverity: { High: 1, Critical: 1, Medium: 0, Low: 0 },
+      totalResolved: 0,
+      totalCreated: 2,
+      avgResolutionTime: 0,
+    });
+  });
+
+  it('reports the average resolution time in seconds', async () => {
+    const created = await request(app)
+      .post('/api/incidents')
+      .send(incidentPayload())
+      .expect(201);
+    const id = created.body.data._id;
+
+    await request(app)
+      .patch(`/api/incidents/${id}`)
+      .send({ status: 'Investigating' })
+      .expect(200);
+    await request(app)
+      .patch(`/api/incidents/${id}`)
+      .send({ status: 'Resolved', fixNote: 'Applied a fix' })
+      .expect(200);
+
+    const createdAt = new Date('2024-01-01T00:00:00.000Z');
+    const resolvedAt = new Date('2024-01-01T00:02:00.000Z');
+    await Incident.collection.updateOne(
+      { _id: new mongoose.Types.ObjectId(id) },
+      { $set: { createdAt, resolvedAt } }
+    );
+
+    const response = await request(app).get('/api/incidents/stats').expect(200);
+    expect(response.body.data).toMatchObject({
+      totalResolved: 1,
+      totalCreated: 1,
+      avgResolutionTime: 120,
+    });
+  });
+});
