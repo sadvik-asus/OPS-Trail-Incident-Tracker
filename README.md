@@ -40,15 +40,16 @@ Operational incident context can become fragmented across chat threads and hando
 - Derive `resolvedAt` on the server and clear it when a resolved incident is reopened.
 - View dashboard totals, active incident severity counts, and average resolution duration.
 - Receive consistent JSON error responses from the API.
+- Light and dark theme toggle with a glass-style UI
 
 ## 4. Tech Stack
 
-| Area | Technologies |
-| --- | --- |
-| Client | React 18, React Router 6, Axios, Vite |
-| Server | Node.js, Express 4 |
-| Database | MongoDB, Mongoose 8 |
-| Tests | Jest 29, Supertest, mongodb-memory-server |
+| Area     | Technologies                              |
+| -------- | ----------------------------------------- |
+| Client   | React 18, React Router 6, Axios, Vite     |
+| Server   | Node.js, Express 4                        |
+| Database | MongoDB, Mongoose 8                       |
+| Tests    | Jest 29, Supertest, mongodb-memory-server |
 
 ## 5. Architecture
 
@@ -115,17 +116,17 @@ Only the transitions shown are accepted when changing an incident's status. Inva
 
 Each `Incident` is a Mongoose document with timestamps:
 
-| Field | Type | Details |
-| --- | --- | --- |
-| `title` | String | Required, trimmed, maximum 200 characters |
-| `service` | String | Required, trimmed, maximum 100 characters |
-| `severity` | String | Required: `Low`, `Medium`, `High`, or `Critical` |
-| `description` | String | Required, trimmed |
-| `status` | String | `Open`, `Investigating`, or `Resolved`; defaults to `Open` |
-| `fixNote` | String | Optional; required when resolving |
-| `timeline` | Array | Entries contain a required `note` and a date `at` |
-| `resolvedAt` | Date | Set by the server on resolution and cleared on reopening |
-| `createdAt`, `updatedAt` | Date | Managed by Mongoose timestamps |
+| Field                        | Type   | Details                                                            |
+| ---------------------------- | ------ | ------------------------------------------------------------------ |
+| `title`                    | String | Required, trimmed, maximum 200 characters                          |
+| `service`                  | String | Required, trimmed, maximum 100 characters                          |
+| `severity`                 | String | Required: `Low`, `Medium`, `High`, or `Critical`           |
+| `description`              | String | Required, trimmed                                                  |
+| `status`                   | String | `Open`, `Investigating`, or `Resolved`; defaults to `Open` |
+| `fixNote`                  | String | Optional; required when resolving                                  |
+| `timeline`                 | Array  | Entries contain a required `note` and a date `at`              |
+| `resolvedAt`               | Date   | Set by the server on resolution and cleared on reopening           |
+| `createdAt`, `updatedAt` | Date   | Managed by Mongoose timestamps                                     |
 
 Clients cannot provide `timeline` or `resolvedAt` when creating or updating incidents. Timeline notes are added through the dedicated endpoint.
 
@@ -133,16 +134,16 @@ Clients cannot provide `timeline` or `resolvedAt` when creating or updating inci
 
 All endpoints are under `/api`. Successful responses use `{ "success": true, "data": ... }`; errors use `{ "success": false, "error": { "code": 400, "message": "..." } }`.
 
-| Method | Path | Purpose |
-| --- | --- | --- |
-| `GET` | `/api/health` | Health check |
-| `GET` | `/api/incidents/stats` | Dashboard statistics |
-| `GET` | `/api/incidents` | List incidents; supports `search`, `status`, `severity`, `page`, and `limit` query parameters |
-| `POST` | `/api/incidents` | Create an incident |
-| `GET` | `/api/incidents/:id` | Get one incident |
-| `PUT`, `PATCH` | `/api/incidents/:id` | Update allowed incident fields |
-| `POST` | `/api/incidents/:id/timeline` | Add a timeline note |
-| `DELETE` | `/api/incidents/:id` | Delete an incident |
+| Method             | Path                            | Purpose                                                                                                 |
+| ------------------ | ------------------------------- | ------------------------------------------------------------------------------------------------------- |
+| `GET`            | `/api/health`                 | Health check                                                                                            |
+| `GET`            | `/api/incidents/stats`        | Dashboard statistics                                                                                    |
+| `GET`            | `/api/incidents`              | List incidents; supports `search`, `status`, `severity`, `page`, and `limit` query parameters |
+| `POST`           | `/api/incidents`              | Create an incident                                                                                      |
+| `GET`            | `/api/incidents/:id`          | Get one incident                                                                                        |
+| `PUT`, `PATCH` | `/api/incidents/:id`          | Update allowed incident fields                                                                          |
+| `POST`           | `/api/incidents/:id/timeline` | Add a timeline note                                                                                     |
+| `DELETE`         | `/api/incidents/:id`          | Delete an incident                                                                                      |
 
 Example create request:
 
@@ -190,13 +191,13 @@ The server reads `PORT` and `MONGO_URI`. The example also lists `MONGO_URI_TEST`
 
 Environment values in the examples:
 
-| Variable | Example | Used for |
-| --- | --- | --- |
-| `PORT` | `4000` | Express listening port |
-| `MONGO_URI` | `mongodb://localhost:27017/opstrail` | MongoDB connection used by the server |
-| `MONGO_URI_TEST` | `mongodb://localhost:27017/opstrail_test` | Listed example setting; current tests use an in-memory MongoDB |
-| `JWT_SECRET` | `change-me` | Listed example setting; authentication is not implemented |
-| `VITE_API_URL` | `http://localhost:4000/api` | Listed client example setting; current API client uses `/api` |
+| Variable           | Example                                     | Used for                                                        |
+| ------------------ | ------------------------------------------- | --------------------------------------------------------------- |
+| `PORT`           | `4000`                                    | Express listening port                                          |
+| `MONGO_URI`      | `mongodb://localhost:27017/opstrail`      | MongoDB connection used by the server                           |
+| `MONGO_URI_TEST` | `mongodb://localhost:27017/opstrail_test` | Listed example setting; current tests use an in-memory MongoDB  |
+| `JWT_SECRET`     | `change-me`                               | Listed example setting; authentication is not implemented       |
+| `VITE_API_URL`   | `http://localhost:4000/api`               | Listed client example setting; current API client uses `/api` |
 
 Install dependencies in each app directory:
 
@@ -275,22 +276,22 @@ AI tools used: **Code0** (with **OpenRouter** and **Copilot**) and **Claude** fo
 
 The plan was revised to compute dashboard statistics in the backend and protect `resolvedAt` and `timeline` from client-supplied values.
 
-**What I verified myself:** [Add your verification notes here.]
+**What I verified myself:** I read the updated plan and checked it included backend stats and protected fields before approving it.[Add your verification notes here
 
 ### 2. Bug fix: `resolvedAt` overwritten during save
 
 A review found that the Incident model restored the original `resolvedAt` after status-change logic had set the server-derived value. Code0 moved the restore before status-change handling.
 
-**What I verified myself:** [Add your verification notes here.]
+**What I verified myself:** I resolved an incident in the app and confirmed the resolved time appeared.
 
 ### 3. Testing: save lookup and invalid-transition errors
 
 Tests exposed an invalid model lookup when saving an existing incident and HTTP 500 responses for invalid status moves. Code0 fixed the model lookup and the error status handling.
 
-**What I verified myself:** [Add your verification notes here.]
+**What I verified myself:** I ran `npm test` myself and confirmed all 9 tests passed across 2 suites.
 
 ### 4. Correction: invalid transitions must return HTTP 409
 
 Invalid moves initially returned HTTP 400 instead of the planned HTTP 409. This was corrected, and all 9 server tests passed.
 
-**What I verified myself:** [Add your verification notes here.]
+**What I verified myself:** I reran the tests in my own terminal and all 9 passed with the updated status code.
