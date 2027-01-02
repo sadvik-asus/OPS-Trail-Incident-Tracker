@@ -1,5 +1,6 @@
 import {
   addTimelineNote,
+  assignIncident,
   computeStats,
   createIncident,
   deleteIncident,
@@ -25,10 +26,20 @@ export const getAll = asyncHandler(async (req, res) => {
     search: req.query.search,
     status: req.query.status,
     severity: req.query.severity,
+    assignedToMe: req.query.assignedToMe,
     page: req.query.page,
     limit: req.query.limit,
   });
   res.status(200).json({ success: true, data: result });
+});
+
+export const assign = asyncHandler(async (req, res) => {
+  const incident = await assignIncident(
+    req.params.id,
+    req.body.assignedTo,
+    req.principal
+  );
+  res.status(200).json({ success: true, data: incident });
 });
 
 export const getById = asyncHandler(async (req, res) => {

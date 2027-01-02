@@ -2,17 +2,21 @@ import { useState } from 'react';
 import { Link } from 'react-router-dom';
 import IncidentCard from '../components/IncidentCard.jsx';
 import { EmptyState, ErrorMessage, Loading } from '../components/Feedback.jsx';
+import { useAuth } from '../context/AuthContext.jsx';
 import useIncidents from '../hooks/useIncidents.js';
 
 export default function IncidentList() {
+  const { user } = useAuth();
   const [search, setSearch] = useState('');
   const [status, setStatus] = useState('');
   const [severity, setSeverity] = useState('');
+  const [assignedToMe, setAssignedToMe] = useState(false);
   const [page, setPage] = useState(1);
   const { incidents, pagination, loading, error, reload } = useIncidents({
     search,
     status,
     severity,
+    ...(user?.type !== 'guest' && assignedToMe ? { assignedToMe: true } : {}),
     page,
     limit: 10,
   });
@@ -51,6 +55,19 @@ export default function IncidentList() {
           <option value="">All severities</option>
           {['Critical', 'High', 'Medium', 'Low'].map((value) => <option key={value}>{value}</option>)}
         </select>
+        {user?.type !== 'guest' && (
+          <label className="assigned-filter">
+            <input
+              checked={assignedToMe}
+              onChange={(event) => {
+                setAssignedToMe(event.target.checked);
+                setPage(1);
+              }}
+              type="checkbox"
+            />
+            Assigned to me
+          </label>
+        )}
       </div>
 
       {error && <ErrorMessage onRetry={reload}>{error}</ErrorMessage>}

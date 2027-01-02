@@ -36,6 +36,9 @@ export function validateCreateIncident(data = {}) {
   if (data.timeline !== undefined) {
     throw validationError('Cannot set timeline directly');
   }
+  if (data.assignedTo !== undefined) {
+    throw validationError('Use the assignment endpoint to set assignedTo');
+  }
   return data;
 }
 
@@ -71,6 +74,9 @@ export function validateUpdateIncident(data = {}) {
   if (data.timeline !== undefined) {
     throw validationError('Cannot set timeline directly');
   }
+  if (data.assignedTo !== undefined) {
+    throw validationError('Use the assignment endpoint to change assignedTo');
+  }
   return data;
 }
 
@@ -82,12 +88,28 @@ export function validateTimelineNote(data = {}) {
   return data;
 }
 
+export function validateIncidentAssignment(data = {}) {
+  if (!data || typeof data !== 'object' || Array.isArray(data)) {
+    throw validationError('Request body must be an object');
+  }
+  if (!Object.prototype.hasOwnProperty.call(data, 'assignedTo')) {
+    throw validationError('assignedTo is required');
+  }
+  if (data.assignedTo !== null && (typeof data.assignedTo !== 'string' || !/^[a-f\d]{24}$/i.test(data.assignedTo))) {
+    throw validationError('assignedTo must be a user id or null');
+  }
+  return data;
+}
+
 export function validateIncidentFilters(query = {}) {
   if (query.status && !STATUSES.includes(query.status)) {
     throw validationError(`status must be one of: ${STATUSES.join(', ')}`);
   }
   if (query.severity && !SEVERITIES.includes(query.severity)) {
     throw validationError(`severity must be one of: ${SEVERITIES.join(', ')}`);
+  }
+  if (query.assignedToMe !== undefined && !['true', 'false'].includes(query.assignedToMe)) {
+    throw validationError('assignedToMe must be true or false');
   }
   if (query.page !== undefined && (!Number.isInteger(Number(query.page)) || Number(query.page) < 1)) {
     throw validationError('page must be a positive integer');
@@ -112,6 +134,7 @@ function middleware(validate) {
 export const validateCreate = middleware(validateCreateIncident);
 export const validateUpdate = middleware(validateUpdateIncident);
 export const validateTimeline = middleware(validateTimelineNote);
+export const validateAssignment = middleware(validateIncidentAssignment);
 export const validateFilters = (req, res, next) => {
   try {
     validateIncidentFilters(req.query);

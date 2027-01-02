@@ -49,7 +49,7 @@ async function findPrincipal(req) {
       const payload = jwt.verify(token, jwtSecret(), { algorithms: ['HS256'] });
       const userId = typeof payload === 'object' && payload ? payload.sub : null;
       if (typeof userId === 'string' && mongoose.isValidObjectId(userId)) {
-        const user = await User.findById(userId).select('_id name email createdAt');
+        const user = await User.findById(userId).select('_id name email role createdAt');
         if (user) return { kind: 'user', id: user._id, user };
       }
     } catch (error) {
@@ -114,6 +114,28 @@ export function requireAuth(req, res, next) {
   });
 }
 
+export function requireRealUser(req, res, next) {
+  if (req.principal?.kind !== 'user') {
+    return res.status(403).json({
+      success: false,
+      error: { code: 403, message: 'This action requires a signed-in user' },
+    });
+  }
+  return next();
+}
+
+export function requireRole(role) {
+  return (req, res, next) => {
+    if (req.principal?.kind !== 'user' || (req.user.role || 'responder') !== role) {
+      return res.status(403).json({
+        success: false,
+        error: { code: 403, message: 'Insufficient permissions' },
+      });
+    }
+    return next();
+  };
+}
+
 export function clearSessionCookies(res) {
   const options = {
     httpOnly: true,
@@ -146,6 +168,7 @@ export function getSessionType(req) {
       id: req.user._id.toString(),
       name: req.user.name?.trim() || req.user.email,
       email: req.user.email,
+      role: req.user.role || 'responder',
       createdAt: req.user.createdAt,
     };
   }

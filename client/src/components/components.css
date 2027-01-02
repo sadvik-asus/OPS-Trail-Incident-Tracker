@@ -225,7 +225,8 @@ button { cursor: pointer; }
 }
 .user-menu-details { display: grid; gap: 5px; padding: 17px 18px; }
 .user-menu-name { overflow-wrap: anywhere; color: var(--text); font-size: 14px; }
-.user-menu-email, .user-menu-joined { overflow-wrap: anywhere; color: var(--text-muted); font-size: 12px; }
+.user-menu-email, .user-menu-role, .user-menu-joined { overflow-wrap: anywhere; color: var(--text-muted); font-size: 12px; }
+.user-menu-role { width: fit-content; padding: 3px 8px; color: var(--accent); background: var(--accent-soft); border-radius: 99px; font-size: 10px; font-weight: 700; text-transform: capitalize; }
 .user-menu-joined { margin-top: 3px; }
 .user-menu-error { margin: 0; padding: 10px 18px; color: var(--danger); font-size: 12px; }
 .user-menu-signout {
@@ -399,6 +400,8 @@ h1 { margin: 7px 0 8px; font-size: clamp(29px, 4vw, 38px); letter-spacing: -.04e
 
 .filter-bar { display: flex; flex-wrap: wrap; gap: 10px; margin-bottom: 18px; padding: 14px; }
 .filter-bar input, .filter-bar select { min-width: 150px; flex: 1; }
+.filter-bar .assigned-filter { min-height: 43px; display: inline-flex; align-items: center; gap: 8px; padding: 0 10px; color: var(--text-soft); font-size: 13px; white-space: nowrap; }
+.filter-bar .assigned-filter input { width: 16px; min-width: 16px; height: 16px; min-height: 16px; margin: 0; accent-color: var(--accent); }
 
 .incident-form { display: grid; gap: 19px; padding: 28px; }
 .incident-form label, .resolution-field {
@@ -495,6 +498,8 @@ h1 { margin: 7px 0 8px; font-size: clamp(29px, 4vw, 38px); letter-spacing: -.04e
 .detail-panel h2 { color: var(--text); font-size: 17px; }
 .detail-description { color: var(--text-soft); line-height: 1.7; white-space: pre-wrap; }
 .detail-actions { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 20px; }
+.assignment-field { max-width: 360px; display: grid; gap: 8px; margin-top: 20px; color: var(--text-soft); font-size: 13px; font-weight: 700; }
+.assignment-field select { width: 100%; min-height: 43px; padding: 11px 12px; color: var(--text); background: var(--input-bg); border: 1px solid var(--input-border); border-radius: 9px; }
 .resolution-field { max-width: 480px; margin-top: 18px; }
 .timeline { display: grid; gap: 0; }
 .timeline-entry { position: relative; padding: 0 0 22px 24px; border-left: 1px solid var(--line); }

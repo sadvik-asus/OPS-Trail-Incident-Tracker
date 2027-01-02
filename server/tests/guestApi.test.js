@@ -76,6 +76,21 @@ describe('guest demo API', () => {
     const guestTwo = await createGuest();
     const realCookie = await createRealUserCookie();
 
+    const userList = await originRequest('get', '/api/users', realCookie).expect(200);
+    expect(userList.body.data[0]).toMatchObject({
+      id: expect.any(String),
+      name: 'real-user@example.com',
+    });
+    expect(Object.keys(userList.body.data[0]).sort()).toEqual(['id', 'name']);
+
+    const guestUsers = await originRequest('get', '/api/users', guestOne.cookie).expect(403);
+    expect(guestUsers.body.error.message).toMatch(/Guest sessions/);
+    await originRequest('patch', '/api/incidents/507f1f77bcf86cd799439011/assignment', guestOne.cookie)
+      .send({ assignedTo: null })
+      .expect(403);
+    await originRequest('delete', '/api/incidents/507f1f77bcf86cd799439011', guestOne.cookie)
+      .expect(403);
+
     const guestOneList = await originRequest('get', '/api/incidents', guestOne.cookie)
       .expect(200);
     const guestOneIncident = guestOneList.body.data.incidents[0];

@@ -118,6 +118,7 @@ export default function AppLayout() {
                 <div className="user-menu-details">
                   <strong className="user-menu-name">{displayName}</strong>
                   <span className="user-menu-email">{user?.email}</span>
+                  <span className="user-menu-role">{user?.role || 'responder'}</span>
                   {joinedDate && <span className="user-menu-joined">Joined {joinedDate}</span>}
                 </div>
                 {signoutError && <p className="user-menu-error" role="alert">{signoutError}</p>}

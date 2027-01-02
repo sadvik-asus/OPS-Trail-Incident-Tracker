@@ -1,7 +1,15 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
-import { addTimelineNote, deleteIncident, getApiError, updateIncident } from '../api/incidents.js';
+import {
+  addTimelineNote,
+  assignIncident,
+  deleteIncident,
+  getApiError,
+  updateIncident,
+} from '../api/incidents.js';
+import { fetchUsers } from '../api/users.js';
 import { ErrorMessage, Loading } from '../components/Feedback.jsx';
+import { useAuth } from '../context/AuthContext.jsx';
 import useIncident from '../hooks/useIncident.js';
 
 function formatDate(value) {
@@ -11,11 +19,29 @@ function formatDate(value) {
 export default function IncidentDetail() {
   const { id } = useParams();
   const navigate = useNavigate();
+  const { user } = useAuth();
   const { incident, setIncident, loading, error, reload } = useIncident(id);
   const [note, setNote] = useState('');
   const [fixNote, setFixNote] = useState('');
   const [actionError, setActionError] = useState('');
+  const [users, setUsers] = useState([]);
+  const [usersError, setUsersError] = useState('');
   const [saving, setSaving] = useState(false);
+
+  useEffect(() => {
+    if (user?.type === 'guest') return undefined;
+    let active = true;
+    fetchUsers()
+      .then((result) => {
+        if (active) setUsers(result);
+      })
+      .catch((requestError) => {
+        if (active) setUsersError(getApiError(requestError));
+      });
+    return () => {
+      active = false;
+    };
+  }, [user?.type]);
 
   async function changeStatus(status) {
     setSaving(true);
@@ -50,6 +76,19 @@ export default function IncidentDetail() {
     }
   }
 
+  async function changeAssignee(event) {
+    setSaving(true);
+    setActionError('');
+    try {
+      const assignedTo = event.target.value || null;
+      setIncident(await assignIncident(id, assignedTo));
+    } catch (requestError) {
+      setActionError(getApiError(requestError));
+    } finally {
+      setSaving(false);
+    }
+  }
+
   async function remove() {
     if (!window.confirm('Delete this incident? This cannot be undone.')) return;
     setSaving(true);
@@ -71,6 +110,9 @@ export default function IncidentDetail() {
     Investigating: ['Resolved'],
     Resolved: ['Investigating'],
   }[incident.status] || [];
+  const assignedToId = typeof incident.assignedTo === 'object'
+    ? incident.assignedTo?._id
+    : incident.assignedTo || '';
 
   return (
     <>
@@ -89,6 +131,7 @@ export default function IncidentDetail() {
       </div>
 
       {actionError && <ErrorMessage>{actionError}</ErrorMessage>}
+      {usersError && <ErrorMessage>{usersError}</ErrorMessage>}
       <section className="panel detail-panel">
         <h2>Description</h2>
         <p className="detail-description">{incident.description}</p>
@@ -111,9 +154,11 @@ export default function IncidentDetail() {
               Mark {status}
             </button>
           ))}
-          <button className="button button-danger" disabled={saving} onClick={remove} type="button">
-            Delete incident
-          </button>
+          {user?.role === 'admin' && (
+            <button className="button button-danger" disabled={saving} onClick={remove} type="button">
+              Delete incident
+            </button>
+          )}
         </div>
         {nextStatuses.includes('Resolved') && (
           <label className="resolution-field">
@@ -123,6 +168,22 @@ export default function IncidentDetail() {
               placeholder="Describe the fix"
               value={fixNote}
             />
+          </label>
+        )}
+        {user?.type !== 'guest' && (
+          <label className="assignment-field">
+            Assigned to
+            <select
+              aria-label="Assign incident to a user"
+              disabled={saving || Boolean(usersError)}
+              onChange={changeAssignee}
+              value={assignedToId}
+            >
+              <option value="">Unassigned</option>
+              {users.map((registeredUser) => (
+                <option key={registeredUser.id} value={registeredUser.id}>{registeredUser.name}</option>
+              ))}
+            </select>
           </label>
         )}
       </section>

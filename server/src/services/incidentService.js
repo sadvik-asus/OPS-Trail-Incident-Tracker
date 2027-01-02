@@ -1,5 +1,6 @@
 import mongoose from 'mongoose';
 import Incident from '../models/Incident.js';
+import User from '../models/User.js';
 
 function httpError(status, message) {
   const error = new Error(message);
@@ -33,6 +34,7 @@ export async function createIncident(data, principal) {
   const incidentData = { ...data };
   delete incidentData.guestOwner;
   delete incidentData.guestExpiresAt;
+  delete incidentData.assignedTo;
   if (principal.kind === 'guest') {
     incidentData.guestOwner = principal.id;
     incidentData.guestExpiresAt = principal.expiresAt;
@@ -45,6 +47,7 @@ export async function listIncidents({
   search,
   status,
   severity,
+  assignedToMe,
   page = 1,
   limit = 10,
 } = {}) {
@@ -56,11 +59,18 @@ export async function listIncidents({
   }
   if (status) query.status = status;
   if (severity) query.severity = severity;
+  if (assignedToMe === 'true' || assignedToMe === true) {
+    if (principal.kind !== 'user') {
+      throw httpError(403, 'Guests cannot filter assigned incidents');
+    }
+    query.assignedTo = principal.id;
+  }
 
   const safePage = Math.max(1, Number.parseInt(page, 10) || 1);
   const safeLimit = Math.max(1, Number.parseInt(limit, 10) || 10);
   const [incidents, total] = await Promise.all([
     Incident.find(query)
+      .populate('assignedTo', '_id name email')
       .sort({ createdAt: -1 })
       .skip((safePage - 1) * safeLimit)
       .limit(safeLimit),
@@ -89,6 +99,9 @@ export async function updateIncident(id, data, principal) {
   if (Object.prototype.hasOwnProperty.call(data, 'timeline')) {
     throw httpError(400, 'Cannot set timeline directly');
   }
+  if (Object.prototype.hasOwnProperty.call(data, 'assignedTo')) {
+    throw httpError(400, 'Use the assignment endpoint to change assignee');
+  }
 
   const incident = await findIncident(id, principal);
   if (Object.prototype.hasOwnProperty.call(data, 'status') && data.status !== incident.status) {
@@ -111,6 +124,43 @@ export async function deleteIncident(id, principal) {
   }
   const incident = await findIncident(id, principal);
   await incident.deleteOne();
+  return incident;
+}
+
+export async function assignIncident(id, assignedTo, principal) {
+  if (principal.kind !== 'user') {
+    throw httpError(403, 'Guests cannot assign incidents');
+  }
+  if (assignedTo !== null && (typeof assignedTo !== 'string' || !mongoose.isValidObjectId(assignedTo))) {
+    throw httpError(400, 'assignedTo must be a registered user id or null');
+  }
+
+  const incident = await findIncident(id, principal);
+  const previousAssigneeId = incident.assignedTo?.toString() || null;
+  const nextAssignee = assignedTo === null
+    ? null
+    : await User.findById(assignedTo).select('_id name email');
+  if (assignedTo !== null && !nextAssignee) {
+    throw httpError(400, 'Assignee must be a registered user');
+  }
+
+  if (previousAssigneeId !== (nextAssignee?._id.toString() || null)) {
+    const actorName = principal.user?.name?.trim() || principal.user?.email || 'A responder';
+    const nextName = nextAssignee?.name?.trim() || nextAssignee?.email;
+    const previousName = incident.assignedTo
+      ? 'the previous assignee'
+      : 'unassigned';
+    incident.assignedTo = nextAssignee?._id;
+    incident.timeline.push({
+      note: nextAssignee
+        ? `${actorName} assigned this incident to ${nextName}.`
+        : `${actorName} unassigned this incident from ${previousName}.`,
+      at: new Date(),
+    });
+    await incident.save();
+  }
+
+  await incident.populate('assignedTo', '_id name email');
   return incident;
 }
 
@@ -161,6 +211,7 @@ export const incidentService = {
   update: updateIncident,
   delete: deleteIncident,
   addTimelineNote,
+  assignIncident,
   computeStats,
 };
 

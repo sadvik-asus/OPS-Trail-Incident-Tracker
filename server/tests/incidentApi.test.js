@@ -15,6 +15,7 @@ const incidentPayload = (overrides = {}) => ({
 });
 
 let cookie;
+let currentUser;
 
 function api() {
   const withSession = (method) => (path) => request(app)[method](path)
@@ -31,12 +32,12 @@ function api() {
 
 describe('incident API', () => {
   beforeEach(async () => {
-    const user = await User.create({
+    currentUser = await User.create({
       email: 'incident-user@example.com',
       passwordHash: 'not-used-by-these-tests',
     });
     cookie = `opstrail_session=${jwt.sign({}, process.env.JWT_SECRET, {
-      subject: user._id.toString(),
+      subject: currentUser._id.toString(),
       expiresIn: '1h',
     })}`;
   });
@@ -123,7 +124,7 @@ describe('incident API', () => {
     expect(reopened.body.data.resolvedAt).toBeUndefined();
   });
 
-  it('gets, adds timeline notes to, and deletes an incident', async () => {
+  it('allows admins, but not responders, to delete an incident', async () => {
     const created = await api()
       .post('/api/incidents')
       .send(incidentPayload())
@@ -138,8 +139,55 @@ describe('incident API', () => {
       .expect(200);
     expect(noted.body.data.timeline).toHaveLength(2);
 
+    await api().delete(`/api/incidents/${id}`).expect(403);
+    await User.updateOne({ _id: currentUser._id }, { $set: { role: 'admin' } });
     await api().delete(`/api/incidents/${id}`).expect(200);
     await api().get(`/api/incidents/${id}`).expect(404);
+  });
+
+  it('assigns and unassigns registered users, records timeline changes and filters assigned incidents', async () => {
+    const assignedUser = await User.create({
+      name: 'Assigned Responder',
+      email: 'assigned@example.com',
+      passwordHash: 'not-used-by-these-tests',
+    });
+    const created = await api().post('/api/incidents').send(incidentPayload()).expect(201);
+    const id = created.body.data._id;
+
+    await api().patch(`/api/incidents/${id}/assignment`)
+      .send({ assignedTo: assignedUser._id.toString() })
+      .expect(200);
+    await api().patch(`/api/incidents/${id}/assignment`)
+      .send({ assignedTo: '507f1f77bcf86cd799439011' })
+      .expect(400);
+
+    const assignedToMe = await api()
+      .get('/api/incidents')
+      .query({ assignedToMe: true })
+      .expect(200);
+    expect(assignedToMe.body.data.incidents).toHaveLength(0);
+
+    const assignedCookie = `opstrail_session=${jwt.sign({}, process.env.JWT_SECRET, {
+      subject: assignedUser._id.toString(),
+      expiresIn: '1h',
+    })}`;
+    const assignedRequest = (method, path) => request(app)[method](path)
+      .set('Host', 'localhost:4000')
+      .set('Origin', ORIGIN)
+      .set('Cookie', assignedCookie);
+    const filtered = await assignedRequest('get', '/api/incidents')
+      .query({ assignedToMe: 'true' })
+      .expect(200);
+    expect(filtered.body.data.incidents).toHaveLength(1);
+    expect(filtered.body.data.incidents[0].assignedTo.name).toBe('Assigned Responder');
+    expect(filtered.body.data.incidents[0].timeline.at(-1).note).toMatch(/assigned this incident/);
+
+    await assignedRequest('patch', `/api/incidents/${id}/assignment`)
+      .send({ assignedTo: null })
+      .expect(200);
+    const unassigned = await assignedRequest('get', `/api/incidents/${id}`).expect(200);
+    expect(unassigned.body.data.assignedTo).toBeUndefined();
+    expect(unassigned.body.data.timeline.at(-1).note).toMatch(/unassigned this incident/);
   });
 
   it('rejects client attempts to set resolvedAt or timeline', async () => {

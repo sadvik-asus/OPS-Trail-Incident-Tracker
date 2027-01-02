@@ -1,6 +1,7 @@
 import express from 'express';
 import authRoutes from './routes/authRoutes.js';
 import incidentRoutes from './routes/incidentRoutes.js';
+import userRoutes from './routes/userRoutes.js';
 import {
   rejectCrossOriginStateChanges,
   requireAuth,
@@ -20,6 +21,7 @@ app.get('/api/health', (req, res) => {
 });
 app.use('/api/auth', authRoutes);
 app.use('/api/incidents', requireAuth, incidentRoutes);
+app.use('/api/users', requireAuth, userRoutes);
 
 app.use(notFoundHandler);
 app.use(errorHandler);

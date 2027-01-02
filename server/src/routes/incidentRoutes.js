@@ -1,5 +1,6 @@
 import { Router } from 'express';
 import {
+  assign,
   addNote,
   create,
   getAll,
@@ -9,11 +10,13 @@ import {
   update,
 } from '../controllers/incidentController.js';
 import {
+  validateAssignment,
   validateCreate,
   validateFilters,
   validateTimeline,
   validateUpdate,
 } from '../validators/incidentValidator.js';
+import { requireRole } from '../middleware/auth.js';
 
 const router = Router();
 
@@ -23,7 +26,8 @@ router.post('/', validateCreate, create);
 router.get('/:id', getById);
 router.put('/:id', validateUpdate, update);
 router.patch('/:id', validateUpdate, update);
+router.patch('/:id/assignment', validateAssignment, assign);
 router.post('/:id/timeline', validateTimeline, addNote);
-router.delete('/:id', remove);
+router.delete('/:id', requireRole('admin'), remove);
 
 export default router;

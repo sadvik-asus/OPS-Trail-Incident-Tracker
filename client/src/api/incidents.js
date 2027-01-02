@@ -16,6 +16,10 @@ export async function updateIncident(id, changes) {
   return unwrap(await api.patch(`/incidents/${id}`, changes));
 }
 
+export async function assignIncident(id, assignedTo) {
+  return unwrap(await api.patch(`/incidents/${id}/assignment`, { assignedTo }));
+}
+
 export async function deleteIncident(id) {
   return unwrap(await api.delete(`/incidents/${id}`));
 }

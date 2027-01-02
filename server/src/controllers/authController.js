@@ -50,6 +50,7 @@ function publicUser(user) {
     id: user._id.toString(),
     name: user.name?.trim() || user.email,
     email: user.email,
+    role: user.role || 'responder',
     createdAt: user.createdAt,
   };
 }

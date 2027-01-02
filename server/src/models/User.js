@@ -3,6 +3,7 @@ import mongoose from 'mongoose';
 const userSchema = new mongoose.Schema(
   {
     name: { type: String, trim: true, maxlength: 100 },
+    role: { type: String, enum: ['admin', 'responder'], default: 'responder', required: true },
     email: {
       type: String,
       required: true,

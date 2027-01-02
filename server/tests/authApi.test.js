@@ -10,6 +10,7 @@ const credentials = {
   name: 'Taylor Ops',
   email: 'person@example.com',
   password: 'a-secure-password',
+  role: 'admin',
 };
 
 afterEach(async () => {
@@ -39,7 +40,7 @@ describe('authentication API', () => {
 
     expect(response.body).toMatchObject({
       success: true,
-      data: { name: credentials.name, email: credentials.email },
+      data: { name: credentials.name, email: credentials.email, role: 'responder' },
     });
     expect(JSON.stringify(response.body)).not.toContain('passwordHash');
 

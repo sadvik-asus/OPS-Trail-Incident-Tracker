@@ -21,6 +21,7 @@ const incidentSchema = new mongoose.Schema(
     resolvedAt: { type: Date },
     guestOwner: { type: mongoose.Schema.Types.ObjectId, ref: 'GuestSession' },
     guestExpiresAt: { type: Date, expires: 0 },
+    assignedTo: { type: mongoose.Schema.Types.ObjectId, ref: 'User' },
   },
   { timestamps: true }
 );
