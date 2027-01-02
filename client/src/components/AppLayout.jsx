@@ -88,6 +88,14 @@ export default function AppLayout() {
             <span aria-hidden="true">{theme === 'light' ? '☾' : '☀'}</span>
             <span>{theme === 'light' ? 'Dark' : 'Light'} mode</span>
           </button>
+          {user?.type === 'guest' ? (
+            <div className="demo-mode-controls">
+              <span className="demo-mode-badge">Demo mode</span>
+              <button className="demo-exit-button" onClick={handleSignout} type="button">
+                Exit demo
+              </button>
+            </div>
+          ) : (
           <div className="user-menu" ref={userMenuRef}>
             <button
               aria-controls="user-menu-popup"
@@ -123,6 +131,7 @@ export default function AppLayout() {
               </div>
             )}
           </div>
+          )}
         </nav>
       </header>
       <main className="page-container">

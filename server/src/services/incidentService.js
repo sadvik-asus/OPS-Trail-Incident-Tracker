@@ -7,30 +7,48 @@ function httpError(status, message) {
   return error;
 }
 
-async function findIncident(id) {
+function ownerQuery(principal) {
+  if (principal.kind === 'guest') {
+    return {
+      guestOwner: principal.id,
+      guestExpiresAt: { $gt: new Date() },
+    };
+  }
+  return { guestOwner: { $exists: false } };
+}
+
+async function findIncident(id, principal) {
   if (!mongoose.isValidObjectId(id)) {
     throw httpError(400, 'Invalid incident id');
   }
 
-  const incident = await Incident.findById(id);
+  const incident = await Incident.findOne({ _id: id, ...ownerQuery(principal) });
   if (!incident) {
     throw httpError(404, 'Incident not found');
   }
   return incident;
 }
 
-export async function createIncident(data) {
-  return Incident.create(data);
+export async function createIncident(data, principal) {
+  const incidentData = { ...data };
+  delete incidentData.guestOwner;
+  delete incidentData.guestExpiresAt;
+  if (principal.kind === 'guest') {
+    incidentData.guestOwner = principal.id;
+    incidentData.guestExpiresAt = principal.expiresAt;
+  }
+  return Incident.create(incidentData);
 }
 
 export async function listIncidents({
+  principal,
   search,
   status,
   severity,
   page = 1,
   limit = 10,
 } = {}) {
-  const query = {};
+  const query = ownerQuery(principal);
 
   if (search) {
     const searchRegex = new RegExp(search, 'i');
@@ -60,11 +78,11 @@ export async function listIncidents({
   };
 }
 
-export async function getIncidentById(id) {
-  return findIncident(id);
+export async function getIncidentById(id, principal) {
+  return findIncident(id, principal);
 }
 
-export async function updateIncident(id, data) {
+export async function updateIncident(id, data, principal) {
   if (Object.prototype.hasOwnProperty.call(data, 'resolvedAt')) {
     throw httpError(400, 'Cannot set resolvedAt directly');
   }
@@ -72,7 +90,7 @@ export async function updateIncident(id, data) {
     throw httpError(400, 'Cannot set timeline directly');
   }
 
-  const incident = await findIncident(id);
+  const incident = await findIncident(id, principal);
   if (Object.prototype.hasOwnProperty.call(data, 'status') && data.status !== incident.status) {
     Incident.validateTransition(incident.status, data.status, data.fixNote);
   }
@@ -87,21 +105,24 @@ export async function updateIncident(id, data) {
   return incident;
 }
 
-export async function deleteIncident(id) {
-  const incident = await findIncident(id);
+export async function deleteIncident(id, principal) {
+  if (principal.kind === 'guest') {
+    throw httpError(403, 'Guests cannot delete incidents');
+  }
+  const incident = await findIncident(id, principal);
   await incident.deleteOne();
   return incident;
 }
 
-export async function addTimelineNote(id, note, at) {
-  const incident = await findIncident(id);
+export async function addTimelineNote(id, note, at, principal) {
+  const incident = await findIncident(id, principal);
   incident.timeline.push({ note, at: at || new Date() });
   await incident.save();
   return incident;
 }
 
-export async function computeStats() {
-  const incidents = await Incident.find({});
+export async function computeStats(principal) {
+  const incidents = await Incident.find(ownerQuery(principal));
   const bySeverity = { Low: 0, Medium: 0, High: 0, Critical: 0 };
   const resolutionTimes = [];
 

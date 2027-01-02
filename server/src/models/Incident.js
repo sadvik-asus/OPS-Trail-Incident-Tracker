@@ -19,6 +19,8 @@ const incidentSchema = new mongoose.Schema(
     fixNote: { type: String, trim: true },
     timeline: [{ note: { type: String, required: true }, at: { type: Date, default: Date.now } }],
     resolvedAt: { type: Date },
+    guestOwner: { type: mongoose.Schema.Types.ObjectId, ref: 'GuestSession' },
+    guestExpiresAt: { type: Date, expires: 0 },
   },
   { timestamps: true }
 );

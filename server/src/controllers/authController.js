@@ -1,10 +1,18 @@
 import bcrypt from 'bcryptjs';
 import User from '../models/User.js';
 import {
+  clearSessionCookies,
   createSessionToken,
   SESSION_COOKIE,
   sessionCookieOptions,
+  GUEST_SESSION_COOKIE,
+  guestSessionCookieOptions,
+  getSessionType,
 } from '../middleware/auth.js';
+import {
+  createGuestSession,
+  expireGuestSession,
+} from '../services/guestSessionService.js';
 
 const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 const BCRYPT_MAX_LENGTH = 72;
@@ -104,16 +112,39 @@ export async function signin(req, res, next) {
   }
 }
 
-export function signout(req, res) {
-  res.clearCookie(SESSION_COOKIE, {
-    httpOnly: true,
-    sameSite: 'lax',
-    secure: process.env.NODE_ENV === 'production',
-    path: '/',
-  });
-  return res.status(200).json({ success: true, data: null });
+export async function signout(req, res, next) {
+  try {
+    if (req.principal?.kind === 'guest') {
+      await expireGuestSession(req.principal.id);
+    }
+    clearSessionCookies(res);
+    return res.status(200).json({ success: true, data: null });
+  } catch (error) {
+    return next(error);
+  }
 }
 
 export function currentUser(req, res) {
+  if (req.principal?.kind === 'guest') {
+    return res.status(200).json({ success: true, data: getSessionType(req) });
+  }
   return res.status(200).json({ success: true, data: publicUser(req.user) });
+}
+
+export async function createGuest(req, res, next) {
+  try {
+    const guest = await createGuestSession();
+    const token = createSessionToken(guest._id, '30m');
+    res.cookie(GUEST_SESSION_COOKIE, token, guestSessionCookieOptions());
+    return res.status(201).json({
+      success: true,
+      data: {
+        type: 'guest',
+        name: 'Guest',
+        expiresAt: guest.expiresAt,
+      },
+    });
+  } catch (error) {
+    return next(error);
+  }
 }

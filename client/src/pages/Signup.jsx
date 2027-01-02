@@ -3,7 +3,7 @@ import AuthForm from '../components/AuthForm.jsx';
 import { useAuth } from '../context/AuthContext.jsx';
 
 export default function Signup() {
-  const { signup } = useAuth();
+  const { signup, startDemoSession } = useAuth();
   const navigate = useNavigate();
 
   async function handleSignup(credentials) {
@@ -11,5 +11,10 @@ export default function Signup() {
     navigate('/', { replace: true });
   }
 
-  return <AuthForm mode="signup" onSubmit={handleSignup} />;
+  async function handleDemo() {
+    await startDemoSession();
+    navigate('/', { replace: true });
+  }
+
+  return <AuthForm mode="signup" onSubmit={handleSignup} onDemo={handleDemo} />;
 }

@@ -2,12 +2,13 @@ import { useState } from 'react';
 import { Link } from 'react-router-dom';
 import { getApiError } from '../api/http.js';
 
-export default function AuthForm({ mode, onSubmit }) {
+export default function AuthForm({ mode, onSubmit, onDemo }) {
   const [name, setName] = useState('');
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [error, setError] = useState('');
   const [submitting, setSubmitting] = useState(false);
+  const [demoSubmitting, setDemoSubmitting] = useState(false);
   const isSignup = mode === 'signup';
 
   async function handleSubmit(event) {
@@ -20,6 +21,17 @@ export default function AuthForm({ mode, onSubmit }) {
       setError(getApiError(requestError));
     } finally {
       setSubmitting(false);
+    }
+  }
+
+  async function handleDemo() {
+    setDemoSubmitting(true);
+    setError('');
+    try {
+      await onDemo();
+    } catch (requestError) {
+      setError(getApiError(requestError));
+      setDemoSubmitting(false);
     }
   }
 
@@ -79,6 +91,15 @@ export default function AuthForm({ mode, onSubmit }) {
             {isSignup ? 'Sign in' : 'Create an account'}
           </Link>
         </p>
+        <div className="demo-divider"><span>or</span></div>
+        <button
+          className="button button-secondary demo-entry"
+          disabled={submitting || demoSubmitting}
+          onClick={handleDemo}
+          type="button"
+        >
+          {demoSubmitting ? 'Starting demo…' : 'Skip sign in (demo)'}
+        </button>
       </section>
     </main>
   );

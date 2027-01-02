@@ -2,6 +2,7 @@ import { createContext, useContext, useEffect, useState } from 'react';
 import {
   fetchCurrentUser,
   signin as signinRequest,
+  startDemoSession as startDemoSessionRequest,
   signout as signoutRequest,
   signup as signupRequest,
 } from '../api/auth.js';
@@ -48,6 +49,12 @@ export function AuthProvider({ children }) {
     setStatus('authenticated');
   }
 
+  async function startDemoSession() {
+    const guest = await startDemoSessionRequest();
+    setUser(guest);
+    setStatus('authenticated');
+  }
+
   async function signout() {
     await signoutRequest();
     setUser(null);
@@ -55,7 +62,7 @@ export function AuthProvider({ children }) {
   }
 
   return (
-    <AuthContext.Provider value={{ user, status, signup, signin, signout }}>
+    <AuthContext.Provider value={{ user, status, signup, signin, startDemoSession, signout }}>
       {children}
     </AuthContext.Provider>
   );

@@ -12,6 +12,10 @@ export async function signin(credentials) {
   return unwrap(await api.post('/auth/signin', credentials));
 }
 
+export async function startDemoSession() {
+  return unwrap(await api.post('/auth/guest'));
+}
+
 export async function signout() {
   return unwrap(await api.post('/auth/signout'));
 }
