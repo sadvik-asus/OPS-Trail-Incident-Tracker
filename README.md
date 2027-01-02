@@ -40,6 +40,7 @@ Operational incident context can become fragmented across chat threads and hando
 - Derive `resolvedAt` on the server and clear it when a resolved incident is reopened.
 - View dashboard totals, active incident severity counts, and average resolution duration.
 - Receive consistent JSON error responses from the API.
+- Create an account and sign in with email and password; authenticated sessions use an expiring httpOnly cookie.
 - Light and dark theme toggle with a glass-style UI
 
 ## 4. Tech Stack
@@ -53,12 +54,13 @@ Operational incident context can become fragmented across chat threads and hando
 
 ## 5. Architecture
 
-The React client calls the Express API. Routes validate requests and pass them to controllers; controllers call incident services, which use the Mongoose model to read and write MongoDB documents. The API computes dashboard statistics from incident records.
+The React client calls the Express API through the same-origin `/api` path. Authentication routes manage users and expiring cookie sessions; incident routes require a signed-in user. Routes validate requests and pass them to controllers; incident controllers call services that use Mongoose models to read and write MongoDB documents.
 
 ```mermaid
 flowchart LR
-  Browser[React client] -->|HTTP /api| Express[Express app]
-  Express --> Routes[Incident routes and validators]
+  Browser[React client] -->|same-origin HTTP /api| Express[Express app]
+  Express --> Auth[Auth routes and cookie session]
+  Express --> Routes[Protected incident routes and validators]
   Routes --> Controllers[Controllers]
   Controllers --> Services[Incident service]
   Services --> Model[Mongoose Incident model]
@@ -87,10 +89,11 @@ Only the transitions shown are accepted when changing an incident's status. Inva
 │   ├── package.json
 │   ├── vite.config.js
 │   └── src/
-│       ├── api/                 # Axios incident API functions
-│       ├── components/          # Layout, forms, cards, feedback, styles
+│       ├── api/                 # Same-origin Axios auth and incident API functions
+│       ├── components/          # Layout, auth guard, forms, cards, feedback, styles
+│       ├── context/             # Current-user authentication state
 │       ├── hooks/               # Incident and dashboard data hooks
-│       ├── pages/               # Dashboard, list, create, detail
+│       ├── pages/               # Signin, signup, dashboard, list, create, detail
 │       ├── utils/
 │       ├── App.jsx
 │       └── main.jsx
@@ -114,7 +117,7 @@ Only the transitions shown are accepted when changing an incident's status. Inva
 
 ## 8. Data Model
 
-Each `Incident` is a Mongoose document with timestamps:
+Each `User` has a normalized unique email and a bcrypt password hash, which is never included in API responses. Each `Incident` is a Mongoose document with timestamps:
 
 | Field                        | Type   | Details                                                            |
 | ---------------------------- | ------ | ------------------------------------------------------------------ |
@@ -137,6 +140,10 @@ All endpoints are under `/api`. Successful responses use `{ "success": true, "da
 | Method             | Path                            | Purpose                                                                                                 |
 | ------------------ | ------------------------------- | ------------------------------------------------------------------------------------------------------- |
 | `GET`            | `/api/health`                 | Health check                                                                                            |
+| `POST`           | `/api/auth/signup`            | Create an account and sign in                                                                           |
+| `POST`           | `/api/auth/signin`            | Sign in with email and password                                                                          |
+| `POST`           | `/api/auth/signout`           | Clear the session cookie                                                                                 |
+| `GET`            | `/api/auth/me`                | Return the current signed-in user                                                                        |
 | `GET`            | `/api/incidents/stats`        | Dashboard statistics                                                                                    |
 | `GET`            | `/api/incidents`              | List incidents; supports `search`, `status`, `severity`, `page`, and `limit` query parameters |
 | `POST`           | `/api/incidents`              | Create an incident                                                                                      |
@@ -144,6 +151,8 @@ All endpoints are under `/api`. Successful responses use `{ "success": true, "da
 | `PUT`, `PATCH` | `/api/incidents/:id`          | Update allowed incident fields                                                                          |
 | `POST`           | `/api/incidents/:id/timeline` | Add a timeline note                                                                                     |
 | `DELETE`         | `/api/incidents/:id`          | Delete an incident                                                                                      |
+
+All incident endpoints require a valid session. Signup and signin are rate limited. State-changing requests require a same-origin `Origin` header; session cookies are httpOnly, SameSite=Lax, expire after one hour, and are Secure in production.
 
 Example create request:
 
@@ -187,7 +196,7 @@ cp server/.env.example server/.env
 cp client/.env.example client/.env
 ```
 
-The server reads `PORT` and `MONGO_URI`. The example also lists `MONGO_URI_TEST` and `JWT_SECRET`; the current app has no authentication and the Jest setup uses mongodb-memory-server for its test database. The Vite development server proxies `/api` to `http://localhost:4000`; the client API currently uses the relative `/api` base URL.
+The server reads `PORT`, `MONGO_URI`, and `JWT_SECRET`. Set `JWT_SECRET` to a random value of at least 32 bytes and keep it only in the ignored `server/.env` file or deployment environment; never commit that secret. The Jest setup uses mongodb-memory-server for its test database. The Vite development server proxies `/api` to `http://localhost:4000`, and the client calls the same-origin `/api` base URL so the browser sends the session cookie.
 
 Environment values in the examples:
 
@@ -196,8 +205,7 @@ Environment values in the examples:
 | `PORT`           | `4000`                                    | Express listening port                                          |
 | `MONGO_URI`      | `mongodb://localhost:27017/opstrail`      | MongoDB connection used by the server                           |
 | `MONGO_URI_TEST` | `mongodb://localhost:27017/opstrail_test` | Listed example setting; current tests use an in-memory MongoDB  |
-| `JWT_SECRET`     | `change-me`                               | Listed example setting; authentication is not implemented       |
-| `VITE_API_URL`   | `http://localhost:4000/api`               | Listed client example setting; current API client uses `/api` |
+| `JWT_SECRET`     | Set locally; see `.env.example`            | Signs one-hour authentication tokens; keep the value private    |
 
 Install dependencies in each app directory:
 
@@ -262,9 +270,8 @@ Screenshots are not available yet. Add the image files at the paths below to hav
 
 ## 13. Known Limitations
 
-- There is no user authentication or authorization.
+- Accounts currently have no roles; every signed-in user can access the incident records.
 - The client has no automated test suite; the current tests cover the server API.
-- The client API client uses a relative `/api` base URL; `VITE_API_URL` is present in the example file but is not currently read by the client code.
 - `MONGO_URI_TEST` is present in the server example file, while tests currently connect to mongodb-memory-server.
 - Screenshot files have not been added yet.
 

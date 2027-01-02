@@ -1,10 +1,4 @@
-import axios from 'axios';
-
-const api = axios.create({ baseURL: '/api' });
-
-function unwrap(response) {
-  return response.data.data;
-}
+import { api, getApiError, unwrap } from './http.js';
 
 export async function fetchIncidents(params = {}) {
   return unwrap(await api.get('/incidents', { params }));
@@ -34,6 +28,4 @@ export async function fetchIncidentStats() {
   return unwrap(await api.get('/incidents/stats'));
 }
 
-export function getApiError(error) {
-  return error.response?.data?.error?.message || error.message || 'Request failed';
-}
+export { getApiError };

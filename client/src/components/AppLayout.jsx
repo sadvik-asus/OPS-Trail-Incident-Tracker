@@ -1,5 +1,8 @@
 import { useState } from 'react';
-import { NavLink, Outlet, useLocation } from 'react-router-dom';
+import { NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom';
+import { getApiError } from '../api/http.js';
+import { useAuth } from '../context/AuthContext.jsx';
+import { ErrorMessage } from './Feedback.jsx';
 
 const THEME_STORAGE_KEY = 'opstrail-theme';
 
@@ -11,13 +14,26 @@ function getInitialTheme() {
 
 export default function AppLayout() {
   const { pathname } = useLocation();
+  const navigate = useNavigate();
+  const { signout } = useAuth();
   const [theme, setTheme] = useState(getInitialTheme);
+  const [signoutError, setSignoutError] = useState('');
   const showNavCreate = pathname !== '/' && pathname !== '/incidents';
 
   function toggleTheme() {
     const nextTheme = theme === 'light' ? 'dark' : 'light';
     window.localStorage.setItem(THEME_STORAGE_KEY, nextTheme);
     setTheme(nextTheme);
+  }
+
+  async function handleSignout() {
+    setSignoutError('');
+    try {
+      await signout();
+      navigate('/signin', { replace: true });
+    } catch (error) {
+      setSignoutError(getApiError(error));
+    }
   }
 
   return (
@@ -41,9 +57,13 @@ export default function AppLayout() {
             <span aria-hidden="true">{theme === 'light' ? '☾' : '☀'}</span>
             <span>{theme === 'light' ? 'Dark' : 'Light'} mode</span>
           </button>
+          <button className="button button-secondary button-small" onClick={handleSignout} type="button">
+            Sign out
+          </button>
         </nav>
       </header>
       <main className="page-container">
+        {signoutError && <ErrorMessage>{signoutError}</ErrorMessage>}
         <Outlet />
       </main>
       <footer className="site-footer">OpsTrail <span>·</span> Incident operations</footer>

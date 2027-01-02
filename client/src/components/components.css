@@ -421,6 +421,12 @@ h1 { margin: 7px 0 8px; font-size: clamp(29px, 4vw, 38px); letter-spacing: -.04e
 .timeline-date { color: var(--text-muted); font-size: 12px; }
 .note-form { display: flex; gap: 9px; margin-top: 20px; }
 
+.auth-page { width: min(460px, 100%); margin: 4vh auto; }
+.auth-card { padding: clamp(24px, 6vw, 38px); }
+.auth-card > p { color: var(--text-muted); }
+.auth-form { padding: 18px 0 12px; }
+.auth-switch { margin: 12px 0 0; color: var(--text-muted); font-size: 13px; }
+
 @media (max-width: 900px) {
   .stats-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .severity-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }

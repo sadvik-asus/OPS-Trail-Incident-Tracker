@@ -1,6 +1,10 @@
 import express from 'express';
-import cors from 'cors';
+import authRoutes from './routes/authRoutes.js';
 import incidentRoutes from './routes/incidentRoutes.js';
+import {
+  rejectCrossOriginStateChanges,
+  requireAuth,
+} from './middleware/auth.js';
 import {
   errorHandler,
   notFoundHandler,
@@ -8,13 +12,14 @@ import {
 
 const app = express();
 
-app.use(cors());
 app.use(express.json());
+app.use('/api', rejectCrossOriginStateChanges);
 
 app.get('/api/health', (req, res) => {
   res.json({ success: true, data: { status: 'ok' } });
 });
-app.use('/api/incidents', incidentRoutes);
+app.use('/api/auth', authRoutes);
+app.use('/api/incidents', requireAuth, incidentRoutes);
 
 app.use(notFoundHandler);
 app.use(errorHandler);
