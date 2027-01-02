@@ -4,6 +4,10 @@ export async function fetchIncidents(params = {}) {
   return unwrap(await api.get('/incidents', { params }));
 }
 
+export async function exportIncidents(params = {}) {
+  return api.get('/incidents/export.csv', { params, responseType: 'blob' });
+}
+
 export async function fetchIncident(id) {
   return unwrap(await api.get(`/incidents/${id}`));
 }

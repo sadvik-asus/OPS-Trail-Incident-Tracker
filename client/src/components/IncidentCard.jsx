@@ -1,11 +1,23 @@
 import { Link } from 'react-router-dom';
+import { getOpenDurationLabel, isCriticalIncidentOverdue } from '../utils/incidentAge.js';
 
 export default function IncidentCard({ incident }) {
+  const unresolved = incident.status !== 'Resolved';
+  const openOverHour = isCriticalIncidentOverdue(incident);
+
   return (
-    <Link className="incident-card" to={`/incidents/${incident._id}`}>
+    <Link
+      className={`incident-card${openOverHour ? ' incident-card-critical-overdue' : ''}`}
+      to={`/incidents/${incident._id}`}
+    >
       <div className="incident-card-main">
         <div className="incident-card-title">{incident.title}</div>
         <div className="incident-card-service">{incident.service}</div>
+        {unresolved && (
+          <div className="incident-open-duration">
+            Open for {getOpenDurationLabel(incident.createdAt)}
+          </div>
+        )}
       </div>
       <span className={`severity-badge severity-${incident.severity.toLowerCase()}`}>
         {incident.severity}

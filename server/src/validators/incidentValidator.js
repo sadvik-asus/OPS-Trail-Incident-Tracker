@@ -117,6 +117,9 @@ export function validateIncidentFilters(query = {}) {
   if (query.limit !== undefined && (!Number.isInteger(Number(query.limit)) || Number(query.limit) < 1)) {
     throw validationError('limit must be a positive integer');
   }
+  if (query.search !== undefined && (typeof query.search !== 'string' || query.search.length > 200)) {
+    throw validationError('search must be at most 200 characters');
+  }
   return query;
 }
 

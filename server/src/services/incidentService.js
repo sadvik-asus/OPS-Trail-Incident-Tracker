@@ -18,6 +18,26 @@ function ownerQuery(principal) {
   return { guestOwner: { $exists: false } };
 }
 
+function incidentFilterQuery({ principal, search, status, severity, assignedToMe }) {
+  const query = ownerQuery(principal);
+
+  if (search) {
+    const escapedSearch = search.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+    const searchRegex = new RegExp(escapedSearch, 'i');
+    query.$or = [{ title: searchRegex }, { service: searchRegex }];
+  }
+  if (status) query.status = status;
+  if (severity) query.severity = severity;
+  if (assignedToMe === 'true' || assignedToMe === true) {
+    if (principal.kind !== 'user') {
+      throw httpError(403, 'Guests cannot filter assigned incidents');
+    }
+    query.assignedTo = principal.id;
+  }
+
+  return query;
+}
+
 async function findIncident(id, principal) {
   if (!mongoose.isValidObjectId(id)) {
     throw httpError(400, 'Invalid incident id');
@@ -51,23 +71,10 @@ export async function listIncidents({
   page = 1,
   limit = 10,
 } = {}) {
-  const query = ownerQuery(principal);
-
-  if (search) {
-    const searchRegex = new RegExp(search, 'i');
-    query.$or = [{ title: searchRegex }, { service: searchRegex }];
-  }
-  if (status) query.status = status;
-  if (severity) query.severity = severity;
-  if (assignedToMe === 'true' || assignedToMe === true) {
-    if (principal.kind !== 'user') {
-      throw httpError(403, 'Guests cannot filter assigned incidents');
-    }
-    query.assignedTo = principal.id;
-  }
+  const query = incidentFilterQuery({ principal, search, status, severity, assignedToMe });
 
   const safePage = Math.max(1, Number.parseInt(page, 10) || 1);
-  const safeLimit = Math.max(1, Number.parseInt(limit, 10) || 10);
+  const safeLimit = Math.min(100, Math.max(1, Number.parseInt(limit, 10) || 10));
   const [incidents, total] = await Promise.all([
     Incident.find(query)
       .populate('assignedTo', '_id name email')
@@ -86,6 +93,12 @@ export async function listIncidents({
       pages: Math.ceil(total / safeLimit),
     },
   };
+}
+
+export async function exportIncidents(filters = {}) {
+  return Incident.find(incidentFilterQuery(filters))
+    .populate('assignedTo', '_id name email')
+    .sort({ createdAt: -1 });
 }
 
 export async function getIncidentById(id, principal) {
@@ -207,6 +220,7 @@ export async function computeStats(principal) {
 export const incidentService = {
   create: createIncident,
   getAll: listIncidents,
+  exportAll: exportIncidents,
   getById: getIncidentById,
   update: updateIncident,
   delete: deleteIncident,

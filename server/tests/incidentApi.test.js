@@ -87,6 +87,38 @@ describe('incident API', () => {
     expect(response.body.data.pagination).toMatchObject({ page: 1, limit: 1, total: 1, pages: 1 });
   });
 
+  it('exports every incident matching the current filters and protects formula cells', async () => {
+    await api().post('/api/incidents').send(incidentPayload({
+      title: '=2+2',
+      severity: 'Critical',
+    })).expect(201);
+    await api().post('/api/incidents').send(incidentPayload({
+      title: '=HYPERLINK("https://example.test","open")',
+      severity: 'Critical',
+    })).expect(201);
+    await api().post('/api/incidents').send(incidentPayload({
+      title: 'Unrelated service',
+      service: 'Storage',
+      severity: 'Critical',
+    })).expect(201);
+
+    const list = await api().get('/api/incidents')
+      .query({ search: 'Checkout', status: 'Open', severity: 'Critical', page: 1, limit: 1 })
+      .expect(200);
+    expect(list.body.data.incidents).toHaveLength(1);
+    expect(list.body.data.pagination.total).toBe(2);
+
+    const response = await api().get('/api/incidents/export.csv')
+      .query({ search: 'Checkout', status: 'Open', severity: 'Critical', page: 1, limit: 1 })
+      .expect(200);
+    expect(response.headers['content-type']).toMatch(/text\/csv/);
+    expect(response.headers['content-disposition']).toMatch(/incidents\.csv/);
+    expect(response.text.split('\r\n').filter(Boolean)).toHaveLength(3);
+    expect(response.text).toContain("'=2+2");
+    expect(response.text).toContain(`'=HYPERLINK(""https://example.test"",""open"")`);
+    expect(response.text).not.toContain('Unrelated service');
+  });
+
   it('enforces status transitions and requires a fix note to resolve', async () => {
     const created = await api()
       .post('/api/incidents')
@@ -152,9 +184,15 @@ describe('incident API', () => {
       passwordHash: 'not-used-by-these-tests',
     });
     const created = await api().post('/api/incidents').send(incidentPayload()).expect(201);
+    const secondCreated = await api().post('/api/incidents')
+      .send(incidentPayload({ title: 'Checkout retries' }))
+      .expect(201);
     const id = created.body.data._id;
 
     await api().patch(`/api/incidents/${id}/assignment`)
+      .send({ assignedTo: assignedUser._id.toString() })
+      .expect(200);
+    await api().patch(`/api/incidents/${secondCreated.body.data._id}/assignment`)
       .send({ assignedTo: assignedUser._id.toString() })
       .expect(200);
     await api().patch(`/api/incidents/${id}/assignment`)
@@ -176,10 +214,18 @@ describe('incident API', () => {
       .set('Origin', ORIGIN)
       .set('Cookie', assignedCookie);
     const filtered = await assignedRequest('get', '/api/incidents')
-      .query({ assignedToMe: 'true' })
+      .query({
+        assignedToMe: 'true',
+        search: 'Checkout',
+        status: 'Open',
+        severity: 'High',
+        page: 2,
+        limit: 1,
+      })
       .expect(200);
     expect(filtered.body.data.incidents).toHaveLength(1);
     expect(filtered.body.data.incidents[0].assignedTo.name).toBe('Assigned Responder');
+    expect(filtered.body.data.pagination).toMatchObject({ page: 2, limit: 1, total: 2, pages: 2 });
     expect(filtered.body.data.incidents[0].timeline.at(-1).note).toMatch(/assigned this incident/);
 
     await assignedRequest('patch', `/api/incidents/${id}/assignment`)

@@ -116,6 +116,15 @@ describe('guest demo API', () => {
       .expect(201);
     expect(realCreated.body.data.guestOwner).toBeUndefined();
 
+    const guestExport = await originRequest('get', '/api/incidents/export.csv', guestOne.cookie)
+      .expect(200);
+    const realExport = await originRequest('get', '/api/incidents/export.csv', realCookie)
+      .expect(200);
+    expect(guestExport.text).toContain(guestOneIncident.title);
+    expect(guestExport.text).not.toContain(realIncident.title);
+    expect(realExport.text).toContain(realIncident.title);
+    expect(realExport.text).not.toContain(guestOneIncident.title);
+
     const realList = await originRequest('get', '/api/incidents', realCookie).expect(200);
     expect(realList.body.data.pagination.total).toBe(1);
     expect(realList.body.data.incidents[0].title).toBe(realIncident.title);

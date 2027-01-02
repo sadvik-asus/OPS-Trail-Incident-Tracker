@@ -3,6 +3,7 @@ import {
   assign,
   addNote,
   create,
+  exportAll,
   getAll,
   getById,
   getStats,
@@ -21,6 +22,7 @@ import { requireRole } from '../middleware/auth.js';
 const router = Router();
 
 router.get('/stats', getStats);
+router.get('/export.csv', validateFilters, exportAll);
 router.get('/', validateFilters, getAll);
 router.post('/', validateCreate, create);
 router.get('/:id', getById);

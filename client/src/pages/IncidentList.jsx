@@ -3,6 +3,7 @@ import { Link } from 'react-router-dom';
 import IncidentCard from '../components/IncidentCard.jsx';
 import { EmptyState, ErrorMessage, Loading } from '../components/Feedback.jsx';
 import { useAuth } from '../context/AuthContext.jsx';
+import { exportIncidents, getApiError } from '../api/incidents.js';
 import useIncidents from '../hooks/useIncidents.js';
 
 export default function IncidentList() {
@@ -12,14 +13,37 @@ export default function IncidentList() {
   const [severity, setSeverity] = useState('');
   const [assignedToMe, setAssignedToMe] = useState(false);
   const [page, setPage] = useState(1);
-  const { incidents, pagination, loading, error, reload } = useIncidents({
+  const [exporting, setExporting] = useState(false);
+  const [exportError, setExportError] = useState('');
+  const filters = {
     search,
     status,
     severity,
     ...(user?.type !== 'guest' && assignedToMe ? { assignedToMe: true } : {}),
+  };
+  const { incidents, pagination, loading, error, reload } = useIncidents({
+    ...filters,
     page,
     limit: 10,
   });
+
+  async function downloadCsv() {
+    setExporting(true);
+    setExportError('');
+    try {
+      const response = await exportIncidents(filters);
+      const url = URL.createObjectURL(response.data);
+      const link = document.createElement('a');
+      link.href = url;
+      link.download = 'incidents.csv';
+      link.click();
+      setTimeout(() => URL.revokeObjectURL(url), 0);
+    } catch (requestError) {
+      setExportError(getApiError(requestError));
+    } finally {
+      setExporting(false);
+    }
+  }
 
   function updateFilter(setter) {
     return (event) => {
@@ -68,8 +92,17 @@ export default function IncidentList() {
             Assigned to me
           </label>
         )}
+        <button
+          className="button button-secondary"
+          disabled={exporting}
+          onClick={downloadCsv}
+          type="button"
+        >
+          {exporting ? 'Exporting…' : 'Export CSV'}
+        </button>
       </div>
 
+      {exportError && <ErrorMessage>{exportError}</ErrorMessage>}
       {error && <ErrorMessage onRetry={reload}>{error}</ErrorMessage>}
       {loading ? <Loading label="Loading incidents…" /> : incidents.length === 0 ? (
         <EmptyState
