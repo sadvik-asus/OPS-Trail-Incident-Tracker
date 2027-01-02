@@ -3,6 +3,7 @@ import { Link } from 'react-router-dom';
 import { getApiError } from '../api/http.js';
 
 export default function AuthForm({ mode, onSubmit }) {
+  const [name, setName] = useState('');
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [error, setError] = useState('');
@@ -14,7 +15,7 @@ export default function AuthForm({ mode, onSubmit }) {
     setSubmitting(true);
     setError('');
     try {
-      await onSubmit({ email, password });
+      await onSubmit({ ...(isSignup ? { name } : {}), email, password });
     } catch (requestError) {
       setError(getApiError(requestError));
     } finally {
@@ -30,6 +31,19 @@ export default function AuthForm({ mode, onSubmit }) {
         <p>{isSignup ? 'Sign up to start managing incidents.' : 'Sign in to continue to your incidents.'}</p>
         {error && <div className="feedback feedback-error" role="alert">{error}</div>}
         <form className="incident-form auth-form" onSubmit={handleSubmit}>
+          {isSignup && (
+            <label>
+              Name
+              <input
+                autoComplete="name"
+                maxLength={100}
+                onChange={(event) => setName(event.target.value)}
+                required
+                type="text"
+                value={name}
+              />
+            </label>
+          )}
           <label>
             Email
             <input

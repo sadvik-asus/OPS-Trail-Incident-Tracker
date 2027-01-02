@@ -3,12 +3,18 @@ import jwt from 'jsonwebtoken';
 import request from 'supertest';
 import app from '../src/app.js';
 import User from '../src/models/User.js';
+import { resetAuthRateLimits } from '../src/routes/authRoutes.js';
 
 const ORIGIN = 'http://localhost:5173';
 const credentials = {
+  name: 'Taylor Ops',
   email: 'person@example.com',
   password: 'a-secure-password',
 };
+
+afterEach(async () => {
+  await resetAuthRateLimits();
+});
 
 function authRequest() {
   const withOrigin = (method) => (path) => request(app)[method](path)
@@ -33,7 +39,7 @@ describe('authentication API', () => {
 
     expect(response.body).toMatchObject({
       success: true,
-      data: { email: credentials.email },
+      data: { name: credentials.name, email: credentials.email },
     });
     expect(JSON.stringify(response.body)).not.toContain('passwordHash');
 
@@ -55,8 +61,25 @@ describe('authentication API', () => {
       .get('/api/auth/me')
       .set('Cookie', cookieFrom(response))
       .expect(200);
-    expect(current.body.data).toMatchObject({ email: credentials.email });
+    expect(current.body.data).toMatchObject({
+      name: credentials.name,
+      email: credentials.email,
+      createdAt: expect.any(String),
+    });
     expect(JSON.stringify(current.body)).not.toContain('passwordHash');
+  });
+
+  it('requires a non-empty name when signing up', async () => {
+    for (const invalidName of [undefined, '', '   ']) {
+      const { name, ...withoutName } = credentials;
+      const response = await authRequest()
+        .post('/api/auth/signup')
+        .send({ ...withoutName, ...(invalidName === undefined ? {} : { name: invalidName }) })
+        .expect(400);
+      expect(response.body.error.message).toMatch(/Name is required/);
+    }
+
+    expect(await User.countDocuments()).toBe(0);
   });
 
   it('normalizes email and rejects duplicate accounts', async () => {
@@ -94,10 +117,20 @@ describe('authentication API', () => {
     } finally {
       process.env.NODE_ENV = originalNodeEnv;
     }
-    expect(signedIn.body.data.email).toBe(credentials.email);
+    expect(signedIn.body.data).toMatchObject({
+      name: credentials.email,
+      email: credentials.email,
+    });
     expect(signedIn.headers['set-cookie'][0]).toMatch(/HttpOnly/i);
     expect(signedIn.headers['set-cookie'][0]).toMatch(/Secure/i);
     expect(JSON.stringify(signedIn.body)).not.toContain('passwordHash');
+
+    const current = await authRequest()
+      .get('/api/auth/me')
+      .set('Cookie', cookieFrom(signedIn))
+      .expect(200);
+    expect(current.body.data.name).toBe(credentials.email);
+    expect(JSON.stringify(current.body)).not.toContain('passwordHash');
   });
 
   it('clears the session cookie on signout', async () => {
@@ -155,21 +188,22 @@ describe('authentication API', () => {
   });
 
   it('rate limits signup and signin attempts', async () => {
-    for (let attempt = 0; attempt < 3; attempt += 1) {
+    for (let attempt = 0; attempt < 6; attempt += 1) {
       const response = await authRequest()
         .post('/api/auth/signup')
         .send({
+          name: 'Rate Limited User',
           email: `signup-${attempt}@example.com`,
           password: credentials.password,
         });
-      expect(response.status).toBe(attempt < 2 ? 201 : 429);
+      expect(response.status).toBe(attempt < 5 ? 201 : 429);
     }
 
-    for (let attempt = 0; attempt < 4; attempt += 1) {
+    for (let attempt = 0; attempt < 6; attempt += 1) {
       const response = await authRequest()
         .post('/api/auth/signin')
         .send({ email: 'missing@example.com', password: credentials.password });
-      expect(response.status).toBe(attempt < 3 ? 401 : 429);
+      expect(response.status).toBe(attempt < 5 ? 401 : 429);
     }
   });
 });

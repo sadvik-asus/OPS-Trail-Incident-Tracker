@@ -28,9 +28,19 @@ function validateCredentials(email, password) {
   }
 }
 
+function validateName(name) {
+  if (typeof name !== 'string' || !name.trim()) {
+    invalidRequest('Name is required');
+  }
+  if (name.trim().length > 100) {
+    invalidRequest('Name must be at most 100 characters');
+  }
+}
+
 function publicUser(user) {
   return {
     id: user._id.toString(),
+    name: user.name?.trim() || user.email,
     email: user.email,
     createdAt: user.createdAt,
   };
@@ -42,7 +52,8 @@ function setSessionCookie(res, userId) {
 
 export async function signup(req, res, next) {
   try {
-    const { email, password } = req.body || {};
+    const { name, email, password } = req.body || {};
+    validateName(name);
     validateCredentials(email, password);
     const normalizedEmail = email.trim().toLowerCase();
     const existing = await User.exists({ email: normalizedEmail });
@@ -54,7 +65,11 @@ export async function signup(req, res, next) {
     }
 
     const passwordHash = await bcrypt.hash(password, 12);
-    const user = await User.create({ email: normalizedEmail, passwordHash });
+    const user = await User.create({
+      name: name.trim(),
+      email: normalizedEmail,
+      passwordHash,
+    });
     setSessionCookie(res, user._id);
     return res.status(201).json({ success: true, data: publicUser(user) });
   } catch (error) {

@@ -1,5 +1,5 @@
 import { Router } from 'express';
-import { rateLimit } from 'express-rate-limit';
+import { MemoryStore, rateLimit } from 'express-rate-limit';
 import {
   currentUser,
   signin,
@@ -9,8 +9,9 @@ import {
 import { requireAuth } from '../middleware/auth.js';
 
 const router = Router();
-function createAuthRateLimit() {
+function createAuthRateLimit(store) {
   return rateLimit({
+    store,
     windowMs: 15 * 60 * 1000,
     limit: 5,
     standardHeaders: true,
@@ -22,8 +23,14 @@ function createAuthRateLimit() {
   });
 }
 
-const signupRateLimit = createAuthRateLimit();
-const signinRateLimit = createAuthRateLimit();
+const signupStore = new MemoryStore();
+const signinStore = new MemoryStore();
+const signupRateLimit = createAuthRateLimit(signupStore);
+const signinRateLimit = createAuthRateLimit(signinStore);
+
+export async function resetAuthRateLimits() {
+  await Promise.all([signupStore.resetAll(), signinStore.resetAll()]);
+}
 
 router.post('/signup', signupRateLimit, signup);
 router.post('/signin', signinRateLimit, signin);

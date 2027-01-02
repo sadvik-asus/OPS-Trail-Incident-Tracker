@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom';
 import { getApiError } from '../api/http.js';
 import { useAuth } from '../context/AuthContext.jsx';
@@ -15,10 +15,40 @@ function getInitialTheme() {
 export default function AppLayout() {
   const { pathname } = useLocation();
   const navigate = useNavigate();
-  const { signout } = useAuth();
+  const { user, signout } = useAuth();
   const [theme, setTheme] = useState(getInitialTheme);
   const [signoutError, setSignoutError] = useState('');
+  const [userMenuOpen, setUserMenuOpen] = useState(false);
+  const userMenuRef = useRef(null);
   const showNavCreate = pathname !== '/' && pathname !== '/incidents';
+  const displayName = user?.name || user?.email || '';
+  const initialsSource = displayName.includes('@') ? displayName.split('@')[0] : displayName;
+  const nameParts = initialsSource.trim().split(/\s+/).filter(Boolean);
+  const initials = nameParts.length > 1
+    ? `${nameParts[0][0]}${nameParts[1][0]}`.toUpperCase()
+    : (nameParts[0] || '?').slice(0, 2).toUpperCase();
+  const joinedDate = user?.createdAt
+    ? new Intl.DateTimeFormat(undefined, { dateStyle: 'medium' }).format(new Date(user.createdAt))
+    : '';
+
+  useEffect(() => {
+    if (!userMenuOpen) return undefined;
+
+    function handlePointerDown(event) {
+      if (!userMenuRef.current?.contains(event.target)) setUserMenuOpen(false);
+    }
+
+    function handleKeyDown(event) {
+      if (event.key === 'Escape') setUserMenuOpen(false);
+    }
+
+    document.addEventListener('pointerdown', handlePointerDown);
+    document.addEventListener('keydown', handleKeyDown);
+    return () => {
+      document.removeEventListener('pointerdown', handlePointerDown);
+      document.removeEventListener('keydown', handleKeyDown);
+    };
+  }, [userMenuOpen]);
 
   function toggleTheme() {
     const nextTheme = theme === 'light' ? 'dark' : 'light';
@@ -30,6 +60,7 @@ export default function AppLayout() {
     setSignoutError('');
     try {
       await signout();
+      setUserMenuOpen(false);
       navigate('/signin', { replace: true });
     } catch (error) {
       setSignoutError(getApiError(error));
@@ -57,9 +88,41 @@ export default function AppLayout() {
             <span aria-hidden="true">{theme === 'light' ? '☾' : '☀'}</span>
             <span>{theme === 'light' ? 'Dark' : 'Light'} mode</span>
           </button>
-          <button className="button button-secondary button-small" onClick={handleSignout} type="button">
-            Sign out
-          </button>
+          <div className="user-menu" ref={userMenuRef}>
+            <button
+              aria-controls="user-menu-popup"
+              aria-expanded={userMenuOpen}
+              aria-label={`Account menu for ${displayName}`}
+              aria-haspopup="menu"
+              className="user-avatar"
+              onClick={() => setUserMenuOpen((open) => !open)}
+              type="button"
+            >
+              {initials}
+            </button>
+            {userMenuOpen && (
+              <div
+                aria-label="Account details"
+                className="user-menu-popup"
+                id="user-menu-popup"
+                role="group"
+              >
+                <div className="user-menu-details">
+                  <strong className="user-menu-name">{displayName}</strong>
+                  <span className="user-menu-email">{user?.email}</span>
+                  {joinedDate && <span className="user-menu-joined">Joined {joinedDate}</span>}
+                </div>
+                {signoutError && <p className="user-menu-error" role="alert">{signoutError}</p>}
+                <button
+                  className="user-menu-signout"
+                  onClick={handleSignout}
+                  type="button"
+                >
+                  Sign out
+                </button>
+              </div>
+            )}
+          </div>
         </nav>
       </header>
       <main className="page-container">

@@ -59,7 +59,7 @@ export async function requireAuth(req, res, next) {
       });
     }
 
-    const user = await User.findById(userId).select('_id email createdAt');
+    const user = await User.findById(userId).select('_id name email createdAt');
     if (!user) {
       return res.status(401).json({
         success: false,
